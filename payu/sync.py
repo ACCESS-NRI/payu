@@ -313,12 +313,44 @@ class SyncToRemoteArchive():
         """
 
         # Step 1: Check the on-off setting in config.yaml
+        is_sync_log_enabled = self.config.get("synclog", True)
 
         # Step 2: Sync log to another machine?
+        if is_sync_log_enabled: 
+            # Synclog only enabled for the local machine. 
+            if self.remote_syncing:
+                warnings.warn("Syncing to remote machine is not implemented.")
+                return
 
-        # Step 3: Path 
+        # Step 3: Path
+        control_path = self.expt.control_path
+        synclog_path = os.path.join(self.destination_path, "synclog") 
+
+        if not os.path.exists(synclog_path):
+            try:
+                print("Creating synclog bare repository clone"
+                        f" at {synclog_path}")
+                cmd = f"git clone --bare {control_path} {synclog_path}"
+                subprocess.check_call(cmd, shell=True)
+            except subprocess.CalledProcessError as e:
+                warnings.warn(
+                    "Failed to create a bare repository. "
+                    f"Error: {e}"
+                )
+                return
 
         # Step 4: If it fails, warn only.
+        else:
+            # Update bare synclog repo
+            try:
+                print(f"Updating git-runlog at {synclog_path}")
+                cmd = f"git push {synclog_path}"
+                subprocess.check_call(cmd, shell=True, cwd=control_path)
+            except subprocess.CalledProcessError as e:
+                warnings.warn(
+                    "Failed to push git synclog to bare "
+                    f"repository. Error: {e}"
+                )
 
     def run(self):
         """Build and run rsync cmds to remote remote archive """
