@@ -74,6 +74,9 @@ class SyncToRemoteArchive():
     def __init__(self, expt):
         self.expt = expt
         self.config = self.expt.config.get('sync', {})
+        self.copied = []    # folders that were copied
+        self.failed = []    # folders that failed
+        self.deleted_from_scratch = []  # local folders removed after copying
 
         # Ignore the latest output/restart if flagged
         self.ignore_last = os.environ.get('PAYU_SYNC_IGNORE_LAST', False)
@@ -252,15 +255,22 @@ class SyncToRemoteArchive():
         """Given an source path, build and run rsync command"""
         cmd = self.build_cmd(source_path)
         print(f"Running command: {cmd}")
+
+        name = os.path.basename(source_path.path)
+        
         try:
             subprocess.check_call(cmd, shell=True)
+        
         except subprocess.CalledProcessError as e:
             warnings.warn(
                 'Error rsyncing archive to remote directory.\n '
                 f'Failed running command: {cmd}.\n'
                 f'Error: {e}'
             )
+            self.failed.append(name)
             return
+
+        self.copied.append(name)
 
         if not source_path.protected and self.remove_local_dirs:
             # Only delete real directories; ignore symbolic links
@@ -268,6 +278,7 @@ class SyncToRemoteArchive():
             if os.path.isdir(path) and not os.path.islink(path):
                 print(f"Removing {path} from local archive")
                 shutil.rmtree(path)
+                self.deleted_from_scratch.append(name)
 
     def git_runlog(self):
         """Add git runlog to remote archive"""
@@ -316,7 +327,7 @@ class SyncToRemoteArchive():
         is_sync_log_enabled = self.config.get("synclog", True)
 
         # Step 2: Sync log to another machine?
-        if is_sync_log_enabled: 
+        if is_sync_log_enabled:
             # Synclog only enabled for the local machine. 
             if self.remote_syncing:
                 warnings.warn("Syncing to remote machine is not implemented.")
