@@ -307,6 +307,19 @@ class SyncToRemoteArchive():
                         f"repository. Error: {e}"
                     )
 
+    def write_sync_log(self):
+        """
+        Write sync log in the destination folder. 
+        """
+
+        # Step 1: Check the on-off setting in config.yaml
+
+        # Step 2: Sync log to another machine?
+
+        # Step 3: Path 
+
+        # Step 4: If it fails, warn only.
+
     def run(self):
         """Build and run rsync cmds to remote remote archive """
         # Add outputs and restarts to source paths to sync
@@ -356,3 +369,6 @@ class SyncToRemoteArchive():
 
         # Add git runlog to remote archive
         self.git_runlog()
+
+        # Write sync log in the destination folder
+        self.write_sync_log()
