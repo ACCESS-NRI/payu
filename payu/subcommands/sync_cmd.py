@@ -39,8 +39,13 @@ def submit_sync(counter, depends_on=None, config=None):
 
 def runcmd(model_type=None, config_path=None, init_run=None, lab_path=None, dir_path=None, 
            sync_restarts=None, sync_ignore_last=None, dry_run=False, depends_on=None,
-           script_template=None):
+           script_template=None, action=None):
 
+    if action == "log":     # did the user type "payu sync log"?
+        show_sync_log()     # yes -> show the history
+        return              # and stop (no PBS job!)
+
+    # Otherwise place the PBS order as usual. 
     pbs_config = read_config(config_path)
 
     pbs_vars = cli.set_env_vars(init_run=init_run,
