@@ -153,6 +153,18 @@ sync_ignore_last = {
     }
 }
 
+# Optional action for payu sync, e.g. `payu sync log`
+sync_action = {
+    'flags': [],
+    'parameters': {
+        'nargs': '?',
+        'choices': ['log'],
+        'default': None, 
+        'dest': 'sync_action',
+        'help': 'Use `log` to show the sync history instead of syncing.',
+    }
+}
+
 # Clone Repository
 repository = {
     'flags': [],

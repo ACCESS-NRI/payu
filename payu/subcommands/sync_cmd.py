@@ -14,11 +14,15 @@ from payu.fsops import read_config
 from payu.telemetry import record_run
 import payu.errors as errors
 
+from ruamel.yaml import YAML
+from payu.sync import SYNC_LOG_FILENAME
+
 title = 'sync'
 parameters = {'description': 'Sync model output to a remote directory'}
 
 arguments = [args.model, args.config, args.initial, args.laboratory, args.dir_path,
-             args.sync_restarts, args.sync_ignore_last, args.dry_run, args.script_template]
+             args.sync_restarts, args.sync_ignore_last, args.dry_run, args.script_template,
+             args.sync_action]
 
 def submit_sync(counter, depends_on=None, config=None):
     """ Submit the sync job by calling runcmd.
@@ -37,11 +41,41 @@ def submit_sync(counter, depends_on=None, config=None):
     return job_id
 
 
+def show_sync_log(model_type=None, config_path=None, lab_path=None):
+    '''
+    Print the sync history saved in <destination>/sync_log.yaml.
+    '''
+
+    # 1. Load the experiment (same as runcmd does)
+    lab = Laboratory(model_type, config_path, lab_path)
+    expt = Experiment(lab)
+
+    # 2. Find the destination folder (reuses an existing payu function)
+    destination = expt.get_sync_destination()
+    if destination is None: 
+        raise errors.PayuConfigError("No local sync destination is configured in config.yaml "
+                                     "(or it is on a remote machine).")
+
+    # 3. If there is no history file, stop with a message.
+    log_path = Path(destination) / SYNC_LOG_FILENAME
+    if not log_path.exists():
+        raise errors.PayuRuntimeError(f"No syncs have been performed yet; "
+                                "no sync history in {destination}.")
+
+    # 4. Read the notes and print each one. 
+    notes = YAML().load(log_path) or []
+    for note in notes: 
+        print(f"{note.get('time')}  run {note.get('run')}  ->  {note.get('destination')}")
+        print(f"    copied:  {', '.join(note.get('copied', [])) or 'none'}")
+        print(f"    failed:  {', '.join(note.get('failed', [])) or 'none'}")
+        print(f"    deleted from scratch:  "
+              f"{', '.join(note.get('deleted_from_scratch', [])) or 'none'}")
+
 def runcmd(model_type=None, config_path=None, init_run=None, lab_path=None, dir_path=None, 
            sync_restarts=None, sync_ignore_last=None, dry_run=False, depends_on=None,
-           script_template=None, action=None):
+           script_template=None, sync_action=None):
 
-    if action == "log":     # did the user type "payu sync log"?
+    if sync_action == "log":     # did the user type "payu sync log"?
         show_sync_log()     # yes -> show the history
         return              # and stop (no PBS job!)
 

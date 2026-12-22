@@ -12,15 +12,21 @@ import shutil
 import subprocess
 from ruamel.yaml import YAML
 from pathlib import Path
+import datetime
 
 
 # Local
 from payu.fsops import list_sorted_archive_dirs
 from payu.metadata import METADATA_FILENAME, UUID_FIELD
 import payu.errors as errors
+import payu.telemetry as telemetry
+
 
 # Default datastore basename used by access_nri_intake.experiment.use_datastore
 DATASTORE_NAME = 'experiment_datastore'
+
+# File in the sync destination that keeps the history of syncs
+SYNC_LOG_FILENAME = 'sync_log.yaml'
 
 DEST_NOT_CONFIGURED_MSG ="""
 There's is no configured `base_path` or `path` to sync output to.
@@ -322,6 +328,48 @@ class SyncToRemoteArchive():
         """
         Write sync log in the destination folder. 
         """
+
+        # Step 1: Is it switched on? (sync: log: true by default)
+        if not self.config.get('synclog', True):
+            return
+
+        # Step 2: Build the note
+        note = {
+            'time': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            'run': os.environ.get('PAYU_CURRENT_RUN'),
+            'experiment_uuid': self.expt.metadata.uuid,
+            'destination': str(self.destination_path),
+            'copied': self.copied, 
+            'failed': self.failed, 
+            'deleted_from_scratch': self.deleted_from_scratch,
+        }
+
+        # Step 3: Save in the sync job file (temporary copy in /scratch)
+        try: 
+            telemetry.update_job_file(
+                file_path=self.expt.get_job_file(type="sync"),
+                data={'sync_log': note}
+            )
+        except Exception as e:
+            warnings.warn(f"Failed to save sync log to the job file. Error: {e}")
+
+        # Step 4: Save in <destination>/sync_log.yaml (the lasting copy)
+        if self.remote_syncing:
+            warnings.warn("Writing sync_log.yaml is not implemented "
+                          " for syncing to a remote machine.")
+            return
+        
+        log_path = Path(self.destination_path) / SYNC_LOG_FILENAME
+        try:
+            yaml = YAML()
+            notes = yaml.load(log_path) if log_path.exists() else None
+            notes = notes or []
+            notes.append(note)
+            yaml.dump(notes, log_path)
+            print(f"Sync log updated at {log_path}")
+        except Exception as e: 
+            warnings.warn(f"Failed to write sync log to {log_path}. Error: {e}")
+
 
         # Step 1: Check the on-off setting in config.yaml
         is_sync_log_enabled = self.config.get("synclog", True)
